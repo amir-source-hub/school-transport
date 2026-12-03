@@ -105,6 +105,7 @@ export function RecordPaymentOnBehalfDialog({
               className="sr-only"
               type="file"
               accept="image/jpeg,image/png"
+              aria-label="تصویر رسید (JPEG یا PNG)"
               onChange={(event) => setReceipt(event.target.files?.[0])}
             />
             <span className="mt-2 flex min-h-12 items-center justify-center rounded-xl border border-primary/25 bg-surface-inset px-3 text-center text-primary transition hover:border-primary/60">

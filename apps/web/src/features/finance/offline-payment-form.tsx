@@ -286,6 +286,7 @@ export function OfflinePaymentForm({
           <Input
             type="file"
             accept="image/jpeg,image/png"
+            aria-label="تصویر رسید (JPEG یا PNG)"
             required
             disabled={!hasEligibleItem || pending}
             className="sr-only"
