@@ -102,11 +102,14 @@ export function RecordPaymentOnBehalfDialog({
           <label className="block text-sm font-bold">
             تصویر رسید (JPEG یا PNG) *
             <Input
-              className="mt-2"
+              className="sr-only"
               type="file"
               accept="image/jpeg,image/png"
               onChange={(event) => setReceipt(event.target.files?.[0])}
             />
+            <span className="mt-2 flex min-h-12 items-center justify-center rounded-xl border border-primary/25 bg-surface-inset px-3 text-center text-primary transition hover:border-primary/60">
+              {receipt?.name ?? 'انتخاب تصویر رسید'}
+            </span>
           </label>
           <label className="block text-sm font-bold">
             توضیحات پرداخت

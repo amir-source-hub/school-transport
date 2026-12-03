@@ -188,7 +188,7 @@ describe('ReportsService', () => {
       buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer,
     );
     const sheet = workbook.worksheets[0];
-    expect(STUDENT_EXPORT_COLUMNS).toHaveLength(38);
+    expect(STUDENT_EXPORT_COLUMNS).toHaveLength(42);
     expect(sheet.rowCount).toBe(2);
     expect(sheet.getCell('E2').value).toMatch(/^۱۳۹۴/);
     expect(sheet.getCell('I2').value).toBe('پدر');
@@ -198,7 +198,7 @@ describe('ReportsService', () => {
     expect(sheet.getCell('AG2').value).toBe('ون');
     expect(sheet.getCell('AH2').value).toBe('استثنائی');
     expect(sheet.getCell('AJ2').value).toMatch(/۱۴۰۵.*۱۳:۳۰/);
-    expect(sheet.getCell('AL2').value).toBe('پرداخت جزئی');
+    expect(sheet.getCell('AL2').value).toBe('معاف از پرداخت');
   });
 
   it('renders date-only values and 24-hour timestamps in the Iranian calendar', () => {
@@ -225,7 +225,7 @@ describe('ReportsService', () => {
     expect(neutralizeSpreadsheetFormula('خانواده احمدی')).toBe('خانواده احمدی');
     expect(neutralizeSpreadsheetFormula(125_000)).toBe(125_000);
   });
-  it('creates exactly one 38-column student worksheet even when no records exist', async () => {
+  it('creates student and payment worksheets even when no records exist', async () => {
     const database = {
       db: {
         select: () => ({
@@ -245,8 +245,8 @@ describe('ReportsService', () => {
     ) as ArrayBuffer;
     await workbook.xlsx.load(reportArrayBuffer);
 
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['دانش‌آموزان']);
-    expect(workbook.getWorksheet('دانش‌آموزان')?.columnCount).toBe(38);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['دانش‌آموزان', 'پرداختی‌ها']);
+    expect(workbook.getWorksheet('دانش‌آموزان')?.columnCount).toBe(42);
     expect(workbook.getWorksheet('دانش‌آموزان')?.getCell('A1').value).toBe('نام دانش آموز');
     expect(workbook.getWorksheet('دانش‌آموزان')?.getCell('AK1').value).toBe('وضعیت حساب');
     expect(workbook.getWorksheet('دانش‌آموزان')?.getCell('AL1').value).toBe('وضعیت پرداخت');

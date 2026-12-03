@@ -4,6 +4,7 @@ import type { DatabaseService } from '../../database/database.service';
 import { ValidationError } from '../../common/errors';
 import {
   emergencyContacts,
+  drivers,
   familyAddresses,
   parents,
   paymentPlans,
@@ -13,7 +14,10 @@ import {
   serviceRegistrations,
   studentCompanions,
   students,
+  transportServiceRuns,
+  transportServiceRunStudents,
   users,
+  vehicles,
 } from '../../database/schemas';
 
 export const STUDENT_EXPORT_COLUMNS = [
@@ -55,7 +59,29 @@ export const STUDENT_EXPORT_COLUMNS = [
   ['createdAt', 'تاریخ ایجاد حساب'],
   ['accountStatus', 'وضعیت حساب'],
   ['paymentStatus', 'وضعیت پرداخت'],
+  ['driverName', 'نام و نام خانوادگی راننده'],
+  ['driverPhone', 'تلفن راننده'],
+  ['vehicleType', 'نوع ماشین'],
+  ['vehicleSystem', 'سیستم ماشین'],
 ] as const;
+
+const PAYMENT_COLUMNS: [string, string][] = [
+  ['studentName', 'نام و نام خانوادگی دانش‌آموز'],
+  ['school', 'مدرسه'],
+  ['educationLevel', 'مقطع'],
+  ['grade', 'پایه'],
+  ['guardianName', 'نام و نام خانوادگی سرپرست'],
+  ['guardianPhone', 'تلفن سرپرست'],
+  ['fatherPhone', 'تلفن پدر'],
+  ['motherPhone', 'تلفن مادر'],
+  ['prepayment', 'پیش‌پرداخت'],
+  ['prepaymentDate', 'تاریخ پیش‌پرداخت'],
+  ...Array.from({ length: 9 }, (_, index): [string, string][] => [
+    [`installment${index + 1}`, `قسط ${index + 1}`],
+    [`installmentDate${index + 1}`, `تاریخ قسط ${index + 1}`],
+  ]).flat(),
+  ['totalPaid', 'جمع کل پرداختی'],
+];
 
 const dateOnly = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   timeZone: 'Asia/Tehran',
@@ -151,6 +177,20 @@ export async function createStudentWorkbook(
     .from(paymentScheduleItems)
     .orderBy(asc(paymentScheduleItems.id))
     .limit(limit);
+  const [driverRows, vehicleRows, runRows, membershipRows] = await Promise.all([
+    database.db.select().from(drivers).orderBy(asc(drivers.id)).limit(limit),
+    database.db.select().from(vehicles).orderBy(asc(vehicles.id)).limit(limit),
+    database.db
+      .select()
+      .from(transportServiceRuns)
+      .orderBy(asc(transportServiceRuns.id))
+      .limit(limit),
+    database.db
+      .select()
+      .from(transportServiceRunStudents)
+      .orderBy(asc(transportServiceRunStudents.id))
+      .limit(limit),
+  ]);
   if (
     [
       parentRows,
@@ -163,6 +203,10 @@ export async function createStudentWorkbook(
       priceRows,
       planRows,
       scheduleRows,
+      driverRows,
+      vehicleRows,
+      runRows,
+      membershipRows,
     ].some((rows) => rows.length > maxRows)
   )
     throw new ValidationError('داده‌های گزارش برای خروجی هم‌زمان بیش از حد بزرگ است.');
@@ -190,6 +234,15 @@ export async function createStudentWorkbook(
   const itemsByPlan = new Map<string, typeof scheduleRows>();
   for (const item of scheduleRows)
     itemsByPlan.set(item.paymentPlanId, [...(itemsByPlan.get(item.paymentPlanId) ?? []), item]);
+  const driverById = new Map(driverRows.map((row) => [row.id, row]));
+  const vehicleById = new Map(vehicleRows.map((row) => [row.id, row]));
+  const runById = new Map(runRows.filter((row) => row.isActive).map((row) => [row.id, row]));
+  const runByStudent = new Map<string, (typeof runRows)[number]>();
+  for (const membership of membershipRows) {
+    if (!membership.isActive || runByStudent.has(membership.studentId)) continue;
+    const run = runById.get(membership.serviceRunId);
+    if (run) runByStudent.set(membership.studentId, run);
+  }
   const latestRegistration = new Map<string, (typeof registrationRows)[number]>();
   for (const registration of registrationRows) {
     const previous = latestRegistration.get(registration.studentId);
@@ -208,8 +261,16 @@ export async function createStudentWorkbook(
     header,
     width: Math.min(38, Math.max(18, header.length + 4)),
   }));
+  const paymentSheet = workbook.addWorksheet('پرداختی‌ها', {
+    views: [{ state: 'frozen', xSplit: 1, ySplit: 1, rightToLeft: true, showGridLines: false }],
+    properties: { defaultRowHeight: 24 },
+  });
+  paymentSheet.columns = PAYMENT_COLUMNS.map(([key, header]) => ({
+    key,
+    header,
+    width: Math.max(17, header.length + 4),
+  }));
   for (const student of studentRows) {
-    if (!student.isActive || userById.get(student.userId)?.accountStatus !== 'ACTIVE') continue;
     const relatives = familyParents.get(student.userId) ?? [];
     const guardian = relatives.find((row) => row.isPrimaryContact) ?? relatives[0];
     const father = relatives.find((row) => row.parentType === 'FATHER');
@@ -241,16 +302,18 @@ export async function createStudentWorkbook(
       )[0];
     const plan = latestPrice ? planByPrice.get(latestPrice.id) : undefined;
     const items = plan ? (itemsByPlan.get(plan.id) ?? []) : [];
-    const paidItems = items.filter((item) => item.itemStatus === 'PAID').length;
-    const paymentStatus = !plan
-      ? 'برنامه پرداخت ثبت نشده'
-      : plan.planStatus === 'CANCELLED'
-        ? 'لغو شده'
-        : plan.planStatus === 'COMPLETED' || (items.length > 0 && paidItems === items.length)
-          ? 'پرداخت کامل'
-          : paidItems > 0
-            ? 'پرداخت جزئی'
-            : 'پرداخت نشده';
+    const paidItems = items.filter((item) => item.itemStatus === 'PAID' && item.paidAmount > 0);
+    const paymentStatus =
+      student.physicalStatus === 'SPECIAL'
+        ? 'معاف از پرداخت'
+        : paidItems.length === 0
+          ? 'پرداخت نشده'
+          : paidItems.length === items.length
+            ? 'پرداخت کامل'
+            : 'در حال پرداخت';
+    const run = runByStudent.get(student.id);
+    const driver = run ? driverById.get(run.driverId) : undefined;
+    const vehicle = run ? vehicleById.get(run.vehicleId) : undefined;
     sheet.addRow({
       firstName: student.firstName,
       lastName: student.lastName,
@@ -299,9 +362,44 @@ export async function createStudentWorkbook(
         userById.get(student.userId)?.createdAt ?? student.createdAt,
         true,
       ),
-      accountStatus: student.isActive ? 'فعال' : 'بایگانی',
+      accountStatus:
+        student.isActive && userById.get(student.userId)?.accountStatus === 'ACTIVE'
+          ? 'فعال'
+          : 'بایگانی',
       paymentStatus,
+      driverName: name(driver),
+      driverPhone: driver?.phoneNumber ?? '',
+      vehicleType: serviceLabel(vehicle?.vehicleType),
+      vehicleSystem: vehicle?.system ?? '',
     });
+    const paymentRow: Record<string, string | number> = {
+      studentName: name(student),
+      school: school?.name ?? '',
+      educationLevel,
+      grade: student.grade ?? '',
+      guardianName: name(guardian),
+      guardianPhone: guardian?.phoneNumber ?? '',
+      fatherPhone: father?.phoneNumber ?? '',
+      motherPhone: mother?.phoneNumber ?? '',
+      totalPaid: paidItems
+        .filter(
+          (item) =>
+            item.itemType === 'PREPAYMENT' ||
+            (item.sequenceNumber >= 1 && item.sequenceNumber <= 9),
+        )
+        .reduce((sum, item) => sum + item.paidAmount, 0),
+    };
+    for (const item of paidItems) {
+      const key =
+        item.itemType === 'PREPAYMENT' ? 'prepayment' : `installment${item.sequenceNumber}`;
+      if (item.itemType !== 'PREPAYMENT' && (item.sequenceNumber < 1 || item.sequenceNumber > 9))
+        continue;
+      paymentRow[key] = item.paidAmount;
+      paymentRow[
+        item.itemType === 'PREPAYMENT' ? 'prepaymentDate' : `installmentDate${item.sequenceNumber}`
+      ] = formatIranianExportDate(item.paidAt);
+    }
+    paymentSheet.addRow(paymentRow);
   }
   sheet.autoFilter = {
     from: { row: 1, column: 1 },
@@ -314,6 +412,26 @@ export async function createStudentWorkbook(
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   });
   sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    row.alignment = { vertical: 'top', readingOrder: 'rtl' };
+    row.eachCell((cell) => {
+      if (typeof cell.value === 'string' && /^[\t\r ]*[=+\-@]/.test(cell.value))
+        cell.value = `'${cell.value}`;
+      if (rowNumber % 2 === 0)
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F6FA' } };
+    });
+  });
+  paymentSheet.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: Math.max(1, paymentSheet.rowCount), column: PAYMENT_COLUMNS.length },
+  };
+  paymentSheet.getRow(1).height = 34;
+  paymentSheet.getRow(1).eachCell((cell) => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF163A5F' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  });
+  paymentSheet.eachRow((row, rowNumber) => {
     if (rowNumber === 1) return;
     row.alignment = { vertical: 'top', readingOrder: 'rtl' };
     row.eachCell((cell) => {

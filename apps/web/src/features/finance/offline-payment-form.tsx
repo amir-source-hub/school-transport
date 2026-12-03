@@ -288,7 +288,7 @@ export function OfflinePaymentForm({
             accept="image/jpeg,image/png"
             required
             disabled={!hasEligibleItem || pending}
-            className="mt-2"
+            className="sr-only"
             onChange={(event) => {
               const file = event.target.files?.[0];
               if (!file) return;
@@ -300,6 +300,9 @@ export function OfflinePaymentForm({
               setError(undefined);
             }}
           />
+          <span className="mt-3 flex min-h-14 items-center justify-center rounded-xl border border-primary/25 bg-white px-4 text-center text-primary shadow-sm transition hover:border-primary/60">
+            {receipt?.name ?? 'انتخاب تصویر رسید'}
+          </span>
         </label>
       )}
       {!submitted && <UploadCompletionNotice />}

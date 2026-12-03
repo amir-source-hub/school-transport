@@ -6,6 +6,7 @@ type DownloadState = {
   kind: ArchiveKind | null;
   loaded: number;
   total: number | null;
+  startedAt?: number;
   status: 'idle' | 'downloading' | 'complete' | 'cancelled' | 'error';
   error?: string;
 };
@@ -13,22 +14,39 @@ type DownloadState = {
 let state: DownloadState = { kind: null, loaded: 0, total: null, status: 'idle' };
 let controller: AbortController | null = null;
 const listeners = new Set<() => void>();
-const emit = (next: DownloadState) => { state = next; listeners.forEach((listener) => listener()); };
+const emit = (next: DownloadState) => {
+  state = next;
+  listeners.forEach((listener) => listener());
+};
 
 export const imageDownloadManager = {
-  subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-  getSnapshot() { return state; },
-  cancel() { controller?.abort(); },
-  dismiss() { if (state.status !== 'downloading') emit({ kind: null, loaded: 0, total: null, status: 'idle' }); },
+  subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  },
+  getSnapshot() {
+    return state;
+  },
+  cancel() {
+    controller?.abort();
+  },
+  dismiss() {
+    if (state.status !== 'downloading')
+      emit({ kind: null, loaded: 0, total: null, status: 'idle' });
+  },
   async start(kind: ArchiveKind) {
     if (controller) return;
     const current = new AbortController();
     controller = current;
-    emit({ kind, loaded: 0, total: null, status: 'downloading' });
+    const startedAt = Date.now();
+    emit({ kind, loaded: 0, total: null, startedAt, status: 'downloading' });
     try {
       const { blob, filename } = await downloadApiFile(`/admin/payments/images/${kind}.zip`, {
         signal: current.signal,
-        onProgress: (loaded, total) => emit({ kind, loaded, total, status: 'downloading' }),
+        onProgress: (loaded, total) =>
+          emit({ kind, loaded, total, startedAt, status: 'downloading' }),
       });
       if (current.signal.aborted) {
         emit({ kind, loaded: state.loaded, total: state.total, status: 'cancelled' });
@@ -44,9 +62,13 @@ export const imageDownloadManager = {
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       emit({ kind, loaded: blob.size, total: blob.size, status: 'complete' });
     } catch (caught) {
-      emit({ kind, loaded: state.loaded, total: state.total,
+      emit({
+        kind,
+        loaded: state.loaded,
+        total: state.total,
         status: current.signal.aborted ? 'cancelled' : 'error',
-        error: current.signal.aborted ? undefined : getApiErrorFeedback(caught).message });
+        error: current.signal.aborted ? undefined : getApiErrorFeedback(caught).message,
+      });
     } finally {
       if (controller === current) controller = null;
     }

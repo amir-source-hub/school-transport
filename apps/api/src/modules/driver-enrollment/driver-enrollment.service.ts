@@ -1091,15 +1091,9 @@ export class DriverEnrollmentService {
       input.direction === 'FROM_SCHOOL' ? input.scheduledArrivalTime : input.scheduledStartTime;
     const scheduledArrivalTime =
       input.direction === 'TO_SCHOOL' ? input.scheduledStartTime : input.scheduledArrivalTime;
-    if (
-      input.direction !== 'FROM_SCHOOL' &&
-      !openingTimes.includes(input.scheduledStartTime)
-    )
+    if (input.direction !== 'FROM_SCHOOL' && !openingTimes.includes(input.scheduledStartTime))
       throw new ValidationError('ساعت رفت باید از ساعت‌های شروع مدرسه انتخاب شود.');
-    if (
-      input.direction !== 'TO_SCHOOL' &&
-      !closingTimes.includes(input.scheduledArrivalTime)
-    )
+    if (input.direction !== 'TO_SCHOOL' && !closingTimes.includes(input.scheduledArrivalTime))
       throw new ValidationError('ساعت برگشت باید از ساعت‌های پایان مدرسه انتخاب شود.');
     if (input.direction === 'ROUND_TRIP' && scheduledStartTime >= scheduledArrivalTime)
       throw new ValidationError('ساعت پایان مدرسه باید بعد از ساعت شروع باشد.');
@@ -1627,21 +1621,17 @@ export class DriverEnrollmentService {
     ]);
     await this.database.db.transaction(async (txn) => {
       await txn
-        .update(transportServiceRuns)
-        .set({ isActive: false, updatedAt: new Date() })
-        .where(eq(transportServiceRuns.id, routeId));
-      await txn
-        .update(transportServiceRunStudents)
-        .set({ isActive: false })
+        .delete(transportServiceRunStudents)
         .where(eq(transportServiceRunStudents.serviceRunId, routeId));
+      await txn.delete(transportServiceRuns).where(eq(transportServiceRuns.id, routeId));
       const eventId = randomUUID();
       for (const member of members)
         await this.notifications.enqueueInTransaction(txn, {
           eventId: `STUDENT_ROUTE_ARCHIVED:${eventId}:${member.studentId}`,
           userId: member.userId,
           notificationType: 'STUDENT_DRIVER_ASSIGNED',
-          title: 'مسیر سرویس غیرفعال شد',
-          message: `مسیر ${route.title} غیرفعال شد. برنامه جایگزین از طریق پنل اطلاع‌رسانی می‌شود.`,
+          title: 'مسیر سرویس حذف شد',
+          message: `مسیر ${route.title} حذف شد. برنامه جایگزین از طریق پنل اطلاع‌رسانی می‌شود.`,
           relatedEntityType: 'STUDENT',
           relatedEntityId: member.studentId,
         });
@@ -1650,8 +1640,8 @@ export class DriverEnrollmentService {
           eventId: `DRIVER_ROUTE_ARCHIVED:${eventId}`,
           userId: driver.userId,
           notificationType: 'DRIVER_STUDENT_ASSIGNED',
-          title: 'مسیر غیرفعال شد',
-          message: `مسیر ${route.title} توسط مدیریت غیرفعال شد.`,
+          title: 'مسیر حذف شد',
+          message: `مسیر ${route.title} توسط مدیریت حذف شد.`,
           relatedEntityType: 'TRANSPORT_SERVICE_RUN',
           relatedEntityId: route.id,
         });
@@ -1661,7 +1651,7 @@ export class DriverEnrollmentService {
         action: 'TRANSPORT_ROUTE_ARCHIVED',
         entityType: 'TRANSPORT_SERVICE_RUN',
         entityId: route.id,
-        newValues: { isActive: false, affectedStudents: members.length },
+        newValues: { deleted: true, affectedStudents: members.length },
         ipAddress,
       });
     });
