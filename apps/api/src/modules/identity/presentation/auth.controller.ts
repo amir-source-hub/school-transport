@@ -140,8 +140,8 @@ export class RequestOtpDto {
   phoneNumber!: string;
 
   @IsOptional()
-  @IsIn(['PARENT'])
-  role?: 'PARENT';
+  @IsIn(['PARENT', 'DRIVER'])
+  role?: 'PARENT' | 'DRIVER';
 }
 
 export class ParentCredentialsDto {

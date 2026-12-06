@@ -272,13 +272,10 @@ export class AuthService {
 
   async requestAuthOtp(
     phoneNumber: string,
-    role: 'PARENT' = 'PARENT',
+    role: 'PARENT' | 'DRIVER' = 'PARENT',
     requestIp?: string,
   ): Promise<OtpResult> {
-    if (role !== 'PARENT') {
-      throw new ValidationError('Administrators must sign in through the two-step admin login.');
-    }
-    return this.sendOtp(phoneNumber, 'AUTH_PARENT', requestIp);
+    return this.sendOtp(phoneNumber, role === 'DRIVER' ? 'AUTH_DRIVER' : 'AUTH_PARENT', requestIp);
   }
 
   async authenticateParent(
@@ -461,12 +458,12 @@ export class AuthService {
   async verifyAuthOtp(
     phoneNumber: string,
     code: string,
-    role: 'PARENT' = 'PARENT',
+    role: 'PARENT' | 'DRIVER' = 'PARENT',
     context?: SessionContext,
     rememberMe = false,
   ): Promise<VerifyAuthOtpResult> {
-    if (role !== 'PARENT') {
-      throw new ValidationError('Administrators must sign in through the two-step admin login.');
+    if (role === 'DRIVER') {
+      return this.verifyDriverAuthOtp(phoneNumber, code, context, rememberMe);
     }
     const account = await this.findAccountByPhone(phoneNumber, 'PARENT');
     await this.verifyOtp(phoneNumber, 'AUTH_PARENT', code);
@@ -540,6 +537,56 @@ export class AuthService {
     this.logger.log('PARENT logged in with OTP.');
     return {
       user: { id: account.id, username: account.username, phoneNumber, role: 'PARENT' },
+      ...tokens,
+    };
+  }
+
+  private async verifyDriverAuthOtp(
+    phoneNumber: string,
+    code: string,
+    context?: SessionContext,
+    rememberMe = false,
+  ): Promise<VerifyAuthOtpResult> {
+    const account = await this.findAccountByPhone(phoneNumber, 'DRIVER');
+    await this.verifyOtp(phoneNumber, 'AUTH_DRIVER', code);
+    if (account && account.status !== 'ACTIVE' && account.status !== 'PENDING' && account.status !== 'EXPIRED') {
+      throw new AuthenticationError('Account is disabled or suspended.');
+    }
+    if (!account || account.status !== 'ACTIVE') {
+      if (this.config.featureOnboarding === false || !this.onboarding) {
+        throw new AuthenticationError('Authentication failed.');
+      }
+      let userId = account?.id;
+      if (!userId) {
+        userId = generateId();
+        await this.db.db.insert(users).values({
+          id: userId,
+          username: phoneNumber,
+          phoneNumber,
+          accountType: 'DRIVER',
+          accountStatus: 'PENDING',
+        });
+      } else {
+        await this.db.db.update(users)
+          .set({ accountStatus: 'PENDING', phoneNumber, updatedAt: new Date() })
+          .where(eq(users.id, userId));
+      }
+      return {
+        user: null,
+        onboarding: await this.onboarding.beginOrResume(userId, phoneNumber, 'DRIVER'),
+      };
+    }
+    const [driver] = await this.db.db.select({ id: drivers.id })
+      .from(drivers)
+      .where(and(eq(drivers.userId, account.id), eq(drivers.phoneNumber, phoneNumber)))
+      .limit(1);
+    if (!driver) throw new AuthenticationError('Driver phone number is not registered.');
+    await this.db.db.update(users)
+      .set({ lastLoginAt: new Date(), updatedAt: new Date() })
+      .where(eq(users.id, account.id));
+    const tokens = await this.generateTokens(account.id, 'DRIVER', context, undefined, rememberMe);
+    return {
+      user: { id: account.id, username: account.username, phoneNumber, role: 'DRIVER' },
       ...tokens,
     };
   }
