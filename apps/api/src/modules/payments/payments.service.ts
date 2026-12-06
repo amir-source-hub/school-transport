@@ -392,7 +392,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         eq(serviceRegistrations.id, registrationPrices.registrationId),
       )
       .innerJoin(students, eq(students.id, serviceRegistrations.studentId))
-      .where(and(eq(paymentScheduleItems.id, scheduleItemId), eq(students.userId, userId)))
+      .where(and(
+        eq(paymentScheduleItems.id, scheduleItemId),
+        eq(students.userId, userId),
+        eq(students.isActive, true),
+      ))
       .limit(1);
 
     if (result.length === 0) throw new NotFoundError('Schedule item');
