@@ -254,6 +254,88 @@ describe('ReportsService', () => {
     expect(report.byteLength).toBeGreaterThan(1_000);
   });
 
+  it('exempts special-school students and excludes accounts not visible in admin lists', async () => {
+    const sources = new Map<unknown, unknown[]>([
+      [
+        students,
+        [
+          {
+            id: 'special-student',
+            userId: 'active-user',
+            schoolId: 'special-school',
+            firstName: 'مهتاب',
+            lastName: 'نادری',
+            physicalStatus: null,
+            isActive: true,
+            createdAt: new Date(),
+          },
+          {
+            id: 'archived-student',
+            userId: 'archived-user',
+            schoolId: 'regular-school',
+            firstName: 'بایگانی',
+            lastName: 'شده',
+            physicalStatus: 'HEALTHY',
+            isActive: false,
+            createdAt: new Date(),
+          },
+          {
+            id: 'pending-student',
+            userId: 'pending-user',
+            schoolId: 'special-school',
+            firstName: 'آزمایشی',
+            lastName: 'کاربر',
+            physicalStatus: null,
+            isActive: true,
+            createdAt: new Date(),
+          },
+        ],
+      ],
+      [
+        schools,
+        [
+          {
+            id: 'special-school',
+            name: 'مدرسه استثنائی',
+            schoolType: 'SPECIAL',
+            educationOptions: [],
+          },
+          { id: 'regular-school', name: 'مدرسه عادی', schoolType: 'PUBLIC', educationOptions: [] },
+        ],
+      ],
+      [
+        users,
+        [
+          { id: 'active-user', accountStatus: 'ACTIVE', createdAt: new Date() },
+          { id: 'archived-user', accountStatus: 'ACTIVE', createdAt: new Date() },
+          { id: 'pending-user', accountStatus: 'PENDING', createdAt: new Date() },
+        ],
+      ],
+    ]);
+    const database = {
+      db: {
+        select: () => ({
+          from: (table: unknown) => ({
+            orderBy: () => ({ limit: async () => sources.get(table) ?? [] }),
+          }),
+        }),
+      },
+    } as unknown as DatabaseService;
+    const workbook = new ExcelJS.Workbook();
+    const buffer = await new ReportsService(database).createComprehensiveWorkbook();
+    await workbook.xlsx.load(buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+    const studentsSheet = workbook.getWorksheet('دانش‌آموزان')!;
+    const paymentsSheet = workbook.getWorksheet('پرداختی‌ها')!;
+    expect(studentsSheet.rowCount).toBe(3);
+    expect(studentsSheet.getCell('AL2').value).toBe('معاف از پرداخت');
+    expect(studentsSheet.getCell('AL3').value).toBe('پرداخت کامل');
+    expect(paymentsSheet.rowCount).toBe(3);
+    expect(paymentsSheet.getCell('I1').value).toBe('وضعیت حساب');
+    expect(paymentsSheet.getCell('I2').value).toBe('فعال');
+    expect(paymentsSheet.getCell('I3').value).toBe('بایگانی');
+    expect(paymentsSheet.getRow(3).getCell(paymentsSheet.columnCount).value).toBe(0);
+  });
+
   it('fails closed before building an oversized in-memory workbook', async () => {
     const oversized = Array.from({ length: REPORT_EXPORT_MAX_ROWS_PER_SOURCE + 1 }, (_, index) => ({
       id: `row-${index}`,

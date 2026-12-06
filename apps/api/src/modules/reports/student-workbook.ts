@@ -74,6 +74,7 @@ const PAYMENT_COLUMNS: [string, string][] = [
   ['guardianPhone', 'تلفن سرپرست'],
   ['fatherPhone', 'تلفن پدر'],
   ['motherPhone', 'تلفن مادر'],
+  ['accountStatus', 'وضعیت حساب'],
   ['prepayment', 'پیش‌پرداخت'],
   ['prepaymentDate', 'تاریخ پیش‌پرداخت'],
   ...Array.from({ length: 9 }, (_, index): [string, string][] => [
@@ -271,6 +272,7 @@ export async function createStudentWorkbook(
     width: Math.max(17, header.length + 4),
   }));
   for (const student of studentRows) {
+    if (userById.get(student.userId)?.accountStatus !== 'ACTIVE') continue;
     const relatives = familyParents.get(student.userId) ?? [];
     const guardian = relatives.find((row) => row.isPrimaryContact) ?? relatives[0];
     const father = relatives.find((row) => row.parentType === 'FATHER');
@@ -303,14 +305,17 @@ export async function createStudentWorkbook(
     const plan = latestPrice ? planByPrice.get(latestPrice.id) : undefined;
     const items = plan ? (itemsByPlan.get(plan.id) ?? []) : [];
     const paidItems = items.filter((item) => item.itemStatus === 'PAID' && item.paidAmount > 0);
+    const accountStatus = student.isActive ? 'فعال' : 'بایگانی';
     const paymentStatus =
-      student.physicalStatus === 'SPECIAL'
+      student.physicalStatus === 'SPECIAL' || school?.schoolType === 'SPECIAL'
         ? 'معاف از پرداخت'
-        : paidItems.length === 0
-          ? 'پرداخت نشده'
-          : paidItems.length === items.length
-            ? 'پرداخت کامل'
-            : 'در حال پرداخت';
+        : !student.isActive
+          ? 'پرداخت کامل'
+          : paidItems.length === 0
+            ? 'پرداخت نشده'
+            : paidItems.length === items.length
+              ? 'پرداخت کامل'
+              : 'در حال پرداخت';
     const run = runByStudent.get(student.id);
     const driver = run ? driverById.get(run.driverId) : undefined;
     const vehicle = run ? vehicleById.get(run.vehicleId) : undefined;
@@ -362,10 +367,7 @@ export async function createStudentWorkbook(
         userById.get(student.userId)?.createdAt ?? student.createdAt,
         true,
       ),
-      accountStatus:
-        student.isActive && userById.get(student.userId)?.accountStatus === 'ACTIVE'
-          ? 'فعال'
-          : 'بایگانی',
+      accountStatus,
       paymentStatus,
       driverName: name(driver),
       driverPhone: driver?.phoneNumber ?? '',
@@ -381,6 +383,7 @@ export async function createStudentWorkbook(
       guardianPhone: guardian?.phoneNumber ?? '',
       fatherPhone: father?.phoneNumber ?? '',
       motherPhone: mother?.phoneNumber ?? '',
+      accountStatus,
       totalPaid: paidItems
         .filter(
           (item) =>
