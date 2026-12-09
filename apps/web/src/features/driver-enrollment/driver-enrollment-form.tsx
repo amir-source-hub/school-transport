@@ -446,10 +446,16 @@ export function DriverEnrollmentForm() {
             <Field
               label="کد ملی"
               htmlFor="nationalId"
-              hint="این مقدار هنگام ورود احراز شده و قابل تغییر نیست."
+              hint="کد ملی خود را برای ثبت‌نام وارد کنید."
               error={e('nationalId')}
             >
-              <Input id="nationalId" dir="ltr" disabled value={form.watch('nationalId')} />
+              <Input
+                id="nationalId"
+                dir="ltr"
+                inputMode="numeric"
+                maxLength={10}
+                {...form.register('nationalId')}
+              />
             </Field>
             <Field
               label="شماره همراه اول"

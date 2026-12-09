@@ -415,6 +415,9 @@ export class AuthController {
     @Body() dto: ParentCredentialsDto,
     @Res({ passthrough: true }) reply: CookieReply,
   ) {
+    if (this.config.otpProvider === 'kavenegar') {
+      throw new ValidationError('ورود با کد ملی غیرفعال است؛ از کد پیامکی استفاده کنید.');
+    }
     const context = {
       ipAddress: req.ip,
       userAgent: req.headers['user-agent'],
@@ -454,14 +457,32 @@ export class AuthController {
     @Body() dto: ParentCredentialsDto,
     @Res({ passthrough: true }) reply: CookieReply,
   ) {
-    const result = await this.authService.authenticateDriver(dto.phoneNumber, dto.nationalId, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-      deviceName: req.headers['user-agent']?.slice(0, 255),
-    }, dto.rememberMe ?? false, (req as FastifyRequest & { cookies?: Record<string, string> }).cookies?.onboarding_token);
+    if (this.config.otpProvider === 'kavenegar') {
+      throw new ValidationError('ورود با کد ملی غیرفعال است؛ از کد پیامکی استفاده کنید.');
+    }
+    const result = await this.authService.authenticateDriver(
+      dto.phoneNumber,
+      dto.nationalId,
+      {
+        ipAddress: req.ip,
+        userAgent: req.headers['user-agent'],
+        deviceName: req.headers['user-agent']?.slice(0, 255),
+      },
+      dto.rememberMe ?? false,
+      (req as FastifyRequest & { cookies?: Record<string, string> }).cookies?.onboarding_token,
+    );
     if (result.user === null) {
       this.setOnboardingCookie(reply, result.onboarding.token, result.onboarding.expiresAt);
-      return successResponse({ user: null, onboarding: { sessionId: result.onboarding.sessionId, expiresAt: result.onboarding.expiresAt, currentStep: result.onboarding.currentStep, nationalId: result.onboarding.nationalId, portalRole: result.onboarding.portalRole } });
+      return successResponse({
+        user: null,
+        onboarding: {
+          sessionId: result.onboarding.sessionId,
+          expiresAt: result.onboarding.expiresAt,
+          currentStep: result.onboarding.currentStep,
+          nationalId: result.onboarding.nationalId,
+          portalRole: result.onboarding.portalRole,
+        },
+      });
     }
     this.setRefreshCookie(reply, result.refreshToken, false, dto.rememberMe ?? false);
     this.setAccessCookie(reply, result.accessToken, false);

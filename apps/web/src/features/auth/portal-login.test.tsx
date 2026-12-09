@@ -10,7 +10,11 @@ import { safePortalPath } from './safe-next';
 import { ApiClientError } from '@/lib/api-client';
 
 const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
-const authApi = vi.hoisted(() => ({ loginManager: vi.fn(), loginOrRegisterDriver: vi.fn(), loginOrRegisterParent: vi.fn() }));
+const authApi = vi.hoisted(() => ({
+  loginManager: vi.fn(),
+  requestParentOtp: vi.fn(),
+  verifyParentOtp: vi.fn(),
+}));
 
 vi.mock('next/navigation', () => ({ useRouter: () => navigation }));
 vi.mock('./auth-api', () => authApi);
@@ -32,8 +36,8 @@ function passwordField() {
 beforeEach(() => {
   navigation.replace.mockReset();
   authApi.loginManager.mockReset();
-  authApi.loginOrRegisterDriver.mockReset();
-  authApi.loginOrRegisterParent.mockReset();
+  authApi.requestParentOtp.mockReset();
+  authApi.verifyParentOtp.mockReset();
 });
 
 describe('manager portal login', () => {
@@ -94,24 +98,45 @@ describe('manager portal login', () => {
 });
 
 describe('driver login form', () => {
-  it('uses verified driver credentials', async () => {
+  it('requests a driver-specific OTP and verifies it', async () => {
+    authApi.requestParentOtp.mockResolvedValue({ data: { cooldownSeconds: 60 } });
+    authApi.verifyParentOtp.mockResolvedValue({
+      data: {
+        user: null,
+        onboarding: {
+          sessionId: 'driver-1',
+          expiresAt: '2026-12-20T00:00:00Z',
+          currentStep: null,
+          portalRole: 'DRIVER',
+        },
+      },
+    });
     const user = userEvent.setup();
     render(<DriverComingSoonForm />);
     const phone = screen.getByLabelText(/شماره همراه راننده/);
-    const nationalId = screen.getByLabelText(/کد ملی راننده/);
-    const submit = screen.getByRole('button', { name: 'ورود یا ثبت‌نام و ادامه' });
     await user.type(phone, '123456789');
-    await user.type(nationalId, '0084575948');
-    await user.click(submit);
-    expect(authApi.loginOrRegisterDriver).toHaveBeenCalledWith(expect.stringMatching(/^09\d{9}$/), '0084575948', false);
+    await user.click(screen.getByRole('button', { name: 'دریافت کد تأیید' }));
+    await user.type(await screen.findByLabelText(/کد پیامک‌شده/), '123456');
+    await user.click(screen.getByRole('button', { name: 'تأیید کد و ادامه' }));
+    expect(authApi.requestParentOtp).toHaveBeenCalledWith(
+      expect.stringMatching(/^09\d{9}$/),
+      'DRIVER',
+    );
+    expect(authApi.verifyParentOtp).toHaveBeenCalledWith(
+      authApi.requestParentOtp.mock.calls[0][0],
+      '123456',
+      false,
+      'DRIVER',
+    );
+    expect(navigation.replace).toHaveBeenCalledWith('/onboarding/driver-enrollment');
   });
 });
 
 describe('portal role selector', () => {
   function StatefulSelector() {
-    const [selected, setSelected] = useState<
-      'STUDENT_PORTAL' | 'SCHOOL_MANAGER' | 'DRIVER_PORTAL'
-    >('STUDENT_PORTAL');
+    const [selected, setSelected] = useState<'STUDENT_PORTAL' | 'SCHOOL_MANAGER' | 'DRIVER_PORTAL'>(
+      'STUDENT_PORTAL',
+    );
     return <PortalRoleSelector selected={selected} onSelect={setSelected} />;
   }
 

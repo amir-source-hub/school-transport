@@ -22,7 +22,7 @@ const options: RoleOption[] = [
     id: 'STUDENT_PORTAL',
     title: 'پنل دانش‌آموز',
     audience: 'ویژه خانواده‌ها',
-    credentials: 'شماره همراه و کد ملی سرپرست',
+    credentials: 'شماره همراه و کد پیامکی',
     icon: GraduationCap,
     accent: 'from-blue-500/14 to-sky-400/5',
     iconStyle: 'bg-blue-600 text-white shadow-blue-600/20',
@@ -40,7 +40,7 @@ const options: RoleOption[] = [
     id: 'DRIVER_PORTAL',
     title: 'پنل راننده',
     audience: 'ویژه رانندگان',
-    credentials: 'شماره همراه و کد ملی راننده',
+    credentials: 'شماره همراه و کد پیامکی',
     icon: BusFront,
     accent: 'from-emerald-500/14 to-teal-300/5',
     iconStyle: 'bg-emerald-600 text-white shadow-emerald-600/20',
@@ -130,34 +130,34 @@ export function PortalRoleSelector({
                   >
                     <Icon className="size-6" aria-hidden />
                   </span>
-                <span
-                  className={cn(
-                    'grid size-6 place-items-center rounded-full border transition-colors',
-                    isSelected
-                      ? 'border-primary bg-primary text-white shadow-sm'
-                      : 'border-slate-200 bg-white text-transparent',
-                  )}
-                  aria-hidden
-                >
-                  <Check className="size-3.5 stroke-[3]" />
-                </span>
+                  <span
+                    className={cn(
+                      'grid size-6 place-items-center rounded-full border transition-colors',
+                      isSelected
+                        ? 'border-primary bg-primary text-white shadow-sm'
+                        : 'border-slate-200 bg-white text-transparent',
+                    )}
+                    aria-hidden
+                  >
+                    <Check className="size-3.5 stroke-[3]" />
+                  </span>
                 </div>
                 <span className="mt-3 min-w-0">
-                <span
-                  id={`${groupId}-${option.id}-title`}
-                  className="block text-sm font-black leading-6 text-foreground"
-                >
-                  {option.title}
-                </span>
-                <span
-                  id={`${groupId}-${option.id}-description`}
-                  className="mt-0.5 block text-[11px] font-bold leading-5 text-muted"
-                >
-                  {option.audience}
-                </span>
-                <span className="mt-2 block border-t border-slate-200/80 pt-2 text-[10px] leading-4 text-slate-500">
-                  {option.credentials}
-                </span>
+                  <span
+                    id={`${groupId}-${option.id}-title`}
+                    className="block text-sm font-black leading-6 text-foreground"
+                  >
+                    {option.title}
+                  </span>
+                  <span
+                    id={`${groupId}-${option.id}-description`}
+                    className="mt-0.5 block text-[11px] font-bold leading-5 text-muted"
+                  >
+                    {option.audience}
+                  </span>
+                  <span className="mt-2 block border-t border-slate-200/80 pt-2 text-[10px] leading-4 text-slate-500">
+                    {option.credentials}
+                  </span>
                 </span>
               </div>
             </button>

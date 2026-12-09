@@ -11,10 +11,9 @@ export function ForgotPasswordForm() {
             <GraduationCap className="size-5" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-black">ورود خانواده با مشخصات ثابت</p>
+            <p className="text-sm font-black">ورود خانواده با کد پیامکی</p>
             <p className="mt-1 text-xs leading-5 text-muted">
-              برای ورود به پنل دانش‌آموز از شماره همراه و کد ملی سرپرست استفاده می‌کنید؛
-              رمز عبور دیگر لازم نیست.
+              شماره همراه سرپرست را وارد کنید و کد تأیید پیامک‌شده را ثبت کنید.
             </p>
           </div>
         </div>
@@ -25,9 +24,9 @@ export function ForgotPasswordForm() {
             <PhoneCall className="size-5" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-sm font-black">دریافت کد یک‌بارمصرف بدون رمز عبور</p>
+            <p className="text-sm font-black">ورود راننده با کد پیامکی</p>
             <p className="mt-1 text-xs leading-5 text-muted">
-              اگر مشخصات ورود دائم ندارید، می‌توانید با یک کد پیامکی یک‌بارمصرف وارد شوید.
+              رانندگان نیز با شماره همراه خود کد یک‌بارمصرف دریافت می‌کنند.
             </p>
           </div>
         </div>
@@ -40,8 +39,8 @@ export function ForgotPasswordForm() {
           <div className="min-w-0">
             <p className="text-sm font-black">مدیران مدرسه</p>
             <p className="mt-1 text-xs leading-5 text-muted">
-              نام کاربری و رمز عبور اولیه شما توسط سامانه ایجاد شده است؛ در صورت نیاز، مدیر ناحیه
-              آن را بازنشانی می‌کند.
+              نام کاربری و رمز عبور اولیه شما توسط سامانه ایجاد شده است؛ در صورت نیاز، مدیر ناحیه آن
+              را بازنشانی می‌کند.
             </p>
           </div>
         </div>

@@ -17,14 +17,13 @@ import {
 } from '@/features/enrollment/input-normalizers';
 import { normalizeDigits } from '@/features/enrollment/national-id';
 import { getApiErrorFeedback } from '@/lib/api-error-feedback';
-import { loginOrRegisterDriver, loginOrRegisterParent } from './auth-api';
+import { requestParentOtp, verifyParentOtp } from './auth-api';
 import { setAuthSession } from './auth-session';
 import { setOnboardingState } from './onboarding-session';
 import { safePortalPath } from './safe-next';
 
 const parentCredentialsSchema = z.object({
   phoneNumber: z.string().regex(/^09\d{9}$/, 'شماره همراه را با قالب 09xxxxxxxxx وارد کنید.'),
-  nationalId: z.string().regex(/^\d{10}$/, 'کد ملی باید دقیقاً ۱۰ رقم باشد.'),
 });
 
 type ParentCredentials = z.infer<typeof parentCredentialsSchema>;
@@ -42,23 +41,45 @@ function FormError({ error }: { error: unknown }) {
   );
 }
 
-export function StudentPortalLoginForm({ nextPath, enrollmentPath = '/onboarding/enrollments', audience = 'family' }: { nextPath?: string; enrollmentPath?: string; audience?: 'family' | 'driver' }) {
+export function StudentPortalLoginForm({
+  nextPath,
+  enrollmentPath = '/onboarding/enrollments',
+  audience = 'family',
+}: {
+  nextPath?: string;
+  enrollmentPath?: string;
+  audience?: 'family' | 'driver';
+}) {
   const router = useRouter();
   const [error, setError] = useState<unknown>();
   const [rememberMe, setRememberMe] = useState(false);
+  const [code, setCode] = useState('');
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [busy, setBusy] = useState(false);
   const form = useForm<ParentCredentials>({
     resolver: zodResolver(parentCredentialsSchema),
-    defaultValues: { phoneNumber: '09', nationalId: '' },
+    defaultValues: { phoneNumber: '09' },
   });
-  const submit = form.handleSubmit(async ({ phoneNumber, nationalId }) => {
+  const submit = form.handleSubmit(async ({ phoneNumber }) => {
     setError(undefined);
+    setBusy(true);
     try {
-      const response = await (audience === 'driver' ? loginOrRegisterDriver : loginOrRegisterParent)(phoneNumber, nationalId, rememberMe);
+      const role = audience === 'driver' ? 'DRIVER' : 'PARENT';
+      if (!otpRequested) {
+        await requestParentOtp(phoneNumber, role);
+        setOtpRequested(true);
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        setError(new Error('کد تأیید باید ۶ رقم باشد.'));
+        return;
+      }
+      const response = await verifyParentOtp(phoneNumber, code, rememberMe, role);
       if (response.data.user === null) {
         setOnboardingState({
           sessionId: response.data.onboarding.sessionId,
           phoneNumber,
-          nationalId: response.data.onboarding.nationalId,
+          nationalId: response.data.onboarding.nationalId ?? null,
           expiresAt: response.data.onboarding.expiresAt,
           currentStep: response.data.onboarding.currentStep,
           portalRole: audience === 'driver' ? 'DRIVER' : 'PARENT',
@@ -67,16 +88,26 @@ export function StudentPortalLoginForm({ nextPath, enrollmentPath = '/onboarding
         return;
       }
       setAuthSession(response.data.accessToken, response.data.user.role);
-      router.replace(safePortalPath(nextPath, audience === 'driver' ? '/driver/dashboard' : '/student/dashboard'));
+      router.replace(
+        safePortalPath(
+          nextPath,
+          audience === 'driver' ? '/driver/dashboard' : '/student/dashboard',
+        ),
+      );
     } catch (caught) {
       setError(caught);
+    } finally {
+      setBusy(false);
     }
   });
 
   return (
     <form className="space-y-5" onSubmit={submit} noValidate>
-      <Alert tone="info" title={audience === 'driver' ? 'ورود و ثبت‌نام راننده' : 'ورود و ثبت‌نام خانواده'}>
-        {audience === 'driver' ? 'شماره همراه و کد ملی راننده پس از احراز، در فرم ثبت‌نام ثابت و غیرقابل تغییر هستند.' : 'شماره همراه و کد ملی سرپرست، مشخصات ثابت ورود خانواده هستند و برای همه دانش‌آموزان این حساب استفاده می‌شوند.'}
+      <Alert
+        tone="info"
+        title={audience === 'driver' ? 'ورود و ثبت‌نام راننده' : 'ورود و ثبت‌نام خانواده'}
+      >
+        شماره همراه خود را وارد کنید؛ کد تأیید برای ورود یا ادامهٔ ثبت‌نام پیامک می‌شود.
       </Alert>
       <FormError error={error} />
       <Field
@@ -91,6 +122,7 @@ export function StudentPortalLoginForm({ nextPath, enrollmentPath = '/onboarding
           inputMode="tel"
           className="text-left tabular-nums"
           autoComplete="username"
+          readOnly={otpRequested}
           placeholder="09123456789"
           {...form.register('phoneNumber', {
             onChange: (event) =>
@@ -101,42 +133,67 @@ export function StudentPortalLoginForm({ nextPath, enrollmentPath = '/onboarding
           onFocus={(event) => placeCaretAfterPrefix(event.currentTarget, 2)}
         />
       </Field>
-      <Field
-        label={audience === 'driver' ? 'کد ملی راننده' : 'کد ملی سرپرست'}
-        htmlFor="auth-national-id"
-        required
-        error={form.formState.errors.nationalId?.message}
-      >
-        <Input
-          id="auth-national-id"
-          dir="ltr"
-          inputMode="numeric"
-          className="text-left tabular-nums"
-          autoComplete="current-password"
-          maxLength={10}
-          {...form.register('nationalId', {
-            onChange: (event) =>
-              form.setValue(
-                'nationalId',
-                normalizeDigits(event.target.value).replace(/\D/g, '').slice(0, 10),
-                { shouldValidate: form.formState.isSubmitted },
-              ),
-          })}
-        />
-      </Field>
+      {otpRequested && (
+        <Field label="کد پیامک‌شده" htmlFor="auth-otp" required>
+          <Input
+            id="auth-otp"
+            dir="ltr"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            className="text-left tabular-nums"
+            maxLength={6}
+            value={code}
+            onChange={(event) =>
+              setCode(normalizeDigits(event.target.value).replace(/\D/g, '').slice(0, 6))
+            }
+          />
+        </Field>
+      )}
       <Checkbox
         checked={rememberMe}
         onChange={(event) => setRememberMe(event.target.checked)}
         label="در این دستگاه به خاطر بسپار (۷ روز)"
       />
-      <Button
-        className="w-full rounded-xl"
-        size="lg"
-        type="submit"
-        disabled={form.formState.isSubmitting}
-      >
-        {form.formState.isSubmitting ? 'در حال بررسی…' : 'ورود یا ثبت‌نام و ادامه'}
+      <Button className="w-full rounded-xl" size="lg" type="submit" disabled={busy}>
+        {busy ? 'در حال بررسی…' : otpRequested ? 'تأیید کد و ادامه' : 'دریافت کد تأیید'}
       </Button>
+      {otpRequested && (
+        <div className="flex gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              setOtpRequested(false);
+              setCode('');
+              setError(undefined);
+            }}
+          >
+            اصلاح شماره
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={async () => {
+              setError(undefined);
+              setBusy(true);
+              try {
+                await requestParentOtp(
+                  form.getValues('phoneNumber'),
+                  audience === 'driver' ? 'DRIVER' : 'PARENT',
+                );
+              } catch (caught) {
+                setError(caught);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            ارسال دوباره
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

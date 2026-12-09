@@ -30,7 +30,7 @@ export type OnboardingResponse = {
     sessionId: string;
     expiresAt: string;
     currentStep: string | null;
-    nationalId: string;
+    nationalId?: string;
     portalRole: 'PARENT' | 'DRIVER';
   };
 };
@@ -47,11 +47,13 @@ export function loginOrRegisterParent(phoneNumber: string, nationalId: string, r
 
 export function loginOrRegisterDriver(phoneNumber: string, nationalId: string, rememberMe = false) {
   return apiRequest<VerifyParentOtpResponse>('/auth/driver/credentials', {
-    method: 'POST', body: { phoneNumber, nationalId, rememberMe }, timeoutMs: 10_000,
+    method: 'POST',
+    body: { phoneNumber, nationalId, rememberMe },
+    timeoutMs: 10_000,
   });
 }
 
-export function requestParentOtp(phoneNumber: string) {
+export function requestParentOtp(phoneNumber: string, role: 'PARENT' | 'DRIVER' = 'PARENT') {
   return apiRequest<{
     expiresAt: string;
     cooldownSeconds: number;
@@ -59,15 +61,20 @@ export function requestParentOtp(phoneNumber: string) {
     accountExists?: boolean;
   }>('/auth/request-otp', {
     method: 'POST',
-    body: { phoneNumber, role: 'PARENT' },
+    body: { phoneNumber, role },
     timeoutMs: 10_000,
   });
 }
 
-export function verifyParentOtp(phoneNumber: string, code: string, rememberMe = false) {
+export function verifyParentOtp(
+  phoneNumber: string,
+  code: string,
+  rememberMe = false,
+  role: 'PARENT' | 'DRIVER' = 'PARENT',
+) {
   return apiRequest<VerifyParentOtpResponse>('/auth/verify-otp', {
     method: 'POST',
-    body: { phoneNumber, code, role: 'PARENT', rememberMe },
+    body: { phoneNumber, code, role, rememberMe },
     timeoutMs: 10_000,
   });
 }
