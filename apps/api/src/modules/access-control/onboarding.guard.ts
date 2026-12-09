@@ -70,12 +70,14 @@ export class OnboardingGuard implements CanActivate {
   }
 
   private extractToken(request: FastifyRequest): string | undefined {
+    const cookie = (request as FastifyRequest & { cookies?: Record<string, string> }).cookies
+      ?.onboarding_token;
+    if (cookie) return cookie;
     const auth = request.headers.authorization;
     if (auth) {
       const [type, token] = auth.split(' ');
       if (type === 'Bearer' && token) return token;
     }
-    return (request as FastifyRequest & { cookies?: Record<string, string> }).cookies
-      ?.onboarding_token;
+    return undefined;
   }
 }

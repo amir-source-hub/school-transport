@@ -23,7 +23,7 @@ export function OnboardingSessionGuard({ children }: { children: ReactNode }) {
       phoneNumber: string;
       expiresAt: string;
       currentStep: string | null;
-      nationalId: string;
+      nationalId: string | null;
       portalRole?: 'PARENT' | 'DRIVER';
     }>('/auth/onboarding/me', {
       cache: 'no-store',

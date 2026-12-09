@@ -61,6 +61,20 @@ describe('OnboardingSessionGuard', () => {
     expect(getOnboardingState().nationalId).toBe('0084575948');
   });
 
+  it('accepts a phone-verified draft before a national ID has been entered', async () => {
+    apiRequest.mockResolvedValue({
+      success: true,
+      data: {
+        status: 'PENDING', phoneNumber: '09121112222', nationalId: null,
+        expiresAt: '2026-12-20T12:00:00.000Z', currentStep: null, portalRole: 'PARENT',
+      },
+    });
+    render(<OnboardingSessionGuard><p>registration form</p></OnboardingSessionGuard>);
+    expect(await screen.findByText('registration form')).toBeInTheDocument();
+    expect(getOnboardingState().nationalId).toBeNull();
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
   it('redirects an invalid or expired onboarding token to login', async () => {
     apiRequest.mockRejectedValue(new ApiClientError(401, 'SESSION_EXPIRED', 'expired'));
     render(

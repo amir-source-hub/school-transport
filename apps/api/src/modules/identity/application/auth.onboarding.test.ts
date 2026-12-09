@@ -322,6 +322,22 @@ describe('first-time onboarding after OTP', () => {
   });
 });
 
+describe('OTP onboarding identity', () => {
+  it('accepts a pending account created from a verified phone without a national ID', async () => {
+    const memory = memoryDatabase();
+    memory.rows(users).push({ id: 'user-1', username: '09123456789', status: 'PENDING' });
+    await expect(buildAuth(memory.db).getPendingNationalId('user-1')).resolves.toBeNull();
+  });
+
+  it('keeps the national ID of older credential-based drafts', async () => {
+    const memory = memoryDatabase();
+    memory
+      .rows(users)
+      .push({ id: 'user-1', username: '09123456789:0084575948', status: 'PENDING' });
+    await expect(buildAuth(memory.db).getPendingNationalId('user-1')).resolves.toBe('0084575948');
+  });
+});
+
 describe('OnboardingGuard', () => {
   const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -355,6 +371,31 @@ describe('OnboardingGuard', () => {
       sessionId: null,
     });
     expect((request as any).onboarding.phoneNumber).toBe('09123456789');
+  });
+
+  it('uses the onboarding cookie when an older access bearer is still in memory', async () => {
+    const memory = memoryDatabase();
+    memory.rows(onboardingSessions).push({
+      id: 'onboarding-1',
+      phoneNumber: '09123456789',
+      userId: 'user-1',
+      status: 'PENDING',
+      onboardingTokenHash: sha256('secret-token'),
+      expiresAt: new Date(Date.now() + 60_000),
+      currentStep: null,
+      portalRole: 'PARENT',
+    });
+    const guard = new OnboardingGuard(memory.db as never);
+    const request = {
+      headers: { authorization: 'Bearer old-access-token' },
+      cookies: { onboarding_token: 'secret-token' },
+    };
+    const context = {
+      switchToHttp: () => ({ getRequest: () => request }),
+      getHandler: () => () => undefined,
+      getClass: () => class TestController {},
+    } as never;
+    await expect(guard.canActivate(context)).resolves.toBe(true);
   });
 
   it('rejects an invalid token', async () => {

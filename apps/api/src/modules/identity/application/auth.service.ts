@@ -452,7 +452,10 @@ export class AuthService {
       .set({ lastLoginAt: new Date(), updatedAt: new Date() })
       .where(eq(users.id, account.id));
     const tokens = await this.generateTokens(account.id, 'DRIVER', context, undefined, rememberMe);
-    return { user: { id: account.id, username: account.username, phoneNumber, role: 'DRIVER' }, ...tokens };
+    return {
+      user: { id: account.id, username: account.username, phoneNumber, role: 'DRIVER' },
+      ...tokens,
+    };
   }
 
   async verifyAuthOtp(
@@ -549,7 +552,12 @@ export class AuthService {
   ): Promise<VerifyAuthOtpResult> {
     const account = await this.findAccountByPhone(phoneNumber, 'DRIVER');
     await this.verifyOtp(phoneNumber, 'AUTH_DRIVER', code);
-    if (account && account.status !== 'ACTIVE' && account.status !== 'PENDING' && account.status !== 'EXPIRED') {
+    if (
+      account &&
+      account.status !== 'ACTIVE' &&
+      account.status !== 'PENDING' &&
+      account.status !== 'EXPIRED'
+    ) {
       throw new AuthenticationError('Account is disabled or suspended.');
     }
     if (!account || account.status !== 'ACTIVE') {
@@ -567,7 +575,8 @@ export class AuthService {
           accountStatus: 'PENDING',
         });
       } else {
-        await this.db.db.update(users)
+        await this.db.db
+          .update(users)
           .set({ accountStatus: 'PENDING', phoneNumber, updatedAt: new Date() })
           .where(eq(users.id, userId));
       }
@@ -576,12 +585,14 @@ export class AuthService {
         onboarding: await this.onboarding.beginOrResume(userId, phoneNumber, 'DRIVER'),
       };
     }
-    const [driver] = await this.db.db.select({ id: drivers.id })
+    const [driver] = await this.db.db
+      .select({ id: drivers.id })
       .from(drivers)
       .where(and(eq(drivers.userId, account.id), eq(drivers.phoneNumber, phoneNumber)))
       .limit(1);
     if (!driver) throw new AuthenticationError('Driver phone number is not registered.');
-    await this.db.db.update(users)
+    await this.db.db
+      .update(users)
       .set({ lastLoginAt: new Date(), updatedAt: new Date() })
       .where(eq(users.id, account.id));
     const tokens = await this.generateTokens(account.id, 'DRIVER', context, undefined, rememberMe);
@@ -618,19 +629,23 @@ export class AuthService {
       .set({ username: session.phoneNumber, updatedAt: new Date() })
       .where(eq(users.id, session.userId));
     const [[driver], [parent]] = await Promise.all([
-      this.db.db.select({ id: drivers.id }).from(drivers).where(eq(drivers.userId, session.userId)).limit(1),
-      this.db.db.select({ id: parents.id }).from(parents).where(eq(parents.userId, session.userId)).limit(1),
+      this.db.db
+        .select({ id: drivers.id })
+        .from(drivers)
+        .where(eq(drivers.userId, session.userId))
+        .limit(1),
+      this.db.db
+        .select({ id: parents.id })
+        .from(parents)
+        .where(eq(parents.userId, session.userId))
+        .limit(1),
     ]);
-    if (requestedRole === 'DRIVER' && !driver) throw new ValidationError('پروفایل راننده تکمیل نشده است.');
-    if (requestedRole === 'PARENT' && !parent) throw new ValidationError('پروفایل خانواده تکمیل نشده است.');
+    if (requestedRole === 'DRIVER' && !driver)
+      throw new ValidationError('پروفایل راننده تکمیل نشده است.');
+    if (requestedRole === 'PARENT' && !parent)
+      throw new ValidationError('پروفایل خانواده تکمیل نشده است.');
     const role: UserRole = session.portalRole;
-    const tokens = await this.generateTokens(
-      session.userId,
-      role,
-      context,
-      undefined,
-      rememberMe,
-    );
+    const tokens = await this.generateTokens(session.userId, role, context, undefined, rememberMe);
     this.logger.log(`${role} onboarding completed; isolated account activated.`);
     return {
       user: {
@@ -643,7 +658,7 @@ export class AuthService {
     };
   }
 
-  async getPendingNationalId(userId: string): Promise<string> {
+  async getPendingNationalId(userId: string): Promise<string | null> {
     const [account] = await this.db.db
       .select({ username: users.username, status: users.accountStatus })
       .from(users)
@@ -653,8 +668,9 @@ export class AuthService {
       throw new AuthenticationError('Invalid onboarding identity.');
     }
     const separator = account.username.indexOf(':');
-    if (separator < 0) throw new AuthenticationError('Invalid onboarding identity.');
-    return account.username.slice(separator + 1);
+    // OTP-created accounts have only the verified phone as username. Older
+    // credential-based drafts may still carry a national ID after the colon.
+    return separator < 0 ? null : account.username.slice(separator + 1);
   }
 
   async createAdminChallenge(
@@ -1503,10 +1519,7 @@ export class AuthService {
         .select({ status: users.accountStatus })
         .from(users)
         .where(
-          and(
-            eq(users.id, userId),
-            eq(users.accountType, role === 'DRIVER' ? 'DRIVER' : 'PARENT'),
-          ),
+          and(eq(users.id, userId), eq(users.accountType, role === 'DRIVER' ? 'DRIVER' : 'PARENT')),
         )
         .limit(1)
     )[0];

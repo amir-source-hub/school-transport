@@ -151,17 +151,23 @@ export function CreateEnrollmentForm({
 
   useEffect(() => {
     let active = true;
-    getPublicPaymentSettings().then((settings) => {
-      if (active) {
-        setDefaultPrepaymentAmount(settings.prepaymentAmount);
-        setPaymentMode(settings.paymentMode);
-      }
-    }).catch(() => undefined);
-    return () => { active = false; };
+    getPublicPaymentSettings()
+      .then((settings) => {
+        if (active) {
+          setDefaultPrepaymentAmount(settings.prepaymentAmount);
+          setPaymentMode(settings.paymentMode);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, []);
 
   const displayPrepayment = (amount: number | undefined) =>
-    amount == null ? 'در حال دریافت مبلغ' : `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(amount / 10)} تومان`;
+    amount == null
+      ? 'در حال دریافت مبلغ'
+      : `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(amount / 10)} تومان`;
 
   useEffect(() => {
     if (mode !== 'onboarding') return;
@@ -1207,7 +1213,8 @@ export function CreateEnrollmentForm({
                         if (mode !== 'onboarding') return next;
                         return {
                           ...next,
-                          guardianNationalId: onboardingGuardianNationalId,
+                          guardianNationalId:
+                            onboardingGuardianNationalId || next.guardianNationalId,
                           guardianPhone: effectiveGuardianPhone,
                         };
                       });
@@ -1622,7 +1629,8 @@ export function CreateEnrollmentForm({
                   ))}
                 </div>
                 <p className="mt-3 text-sm text-muted">
-                  پیش‌پرداخت {displayPrepayment(defaultPrepaymentAmount)} در هر دو روش پس از تکمیل ثبت‌نام پرداخت می‌شود.
+                  پیش‌پرداخت {displayPrepayment(defaultPrepaymentAmount)} در هر دو روش پس از تکمیل
+                  ثبت‌نام پرداخت می‌شود.
                 </p>
               </Section>
             )}
@@ -1758,20 +1766,24 @@ export function CreateEnrollmentForm({
             {adminFamilyId ? (
               <div className="mt-6 space-y-4 text-right">
                 <div className="rounded-2xl border border-primary/20 bg-primary-soft/40 p-4 text-sm leading-7">
-                  قرارداد پذیرفته شد. خانواده می‌تواند پیش‌پرداخت را از بخش پرداخت‌ها در پنل خود انجام دهد.
+                  قرارداد پذیرفته شد. خانواده می‌تواند پیش‌پرداخت را از بخش پرداخت‌ها در پنل خود
+                  انجام دهد.
                 </div>
               </div>
             ) : mode === 'onboarding' ? (
               <div className="mt-6 space-y-5 text-right">
                 <div className="rounded-2xl border border-primary/20 bg-primary-soft/40 p-4 text-sm leading-7">
-                  قرارداد پذیرفته شد. حساب خانواده را ایجاد کنید و جزئیات {paymentMode === 'ONLINE' ? 'پرداخت آنلاین' : 'ثبت رسید پرداخت'} را از
-                  بخش «پرداخت‌ها» در پنل خود انجام دهید.
+                  قرارداد پذیرفته شد. حساب خانواده را ایجاد کنید و جزئیات{' '}
+                  {paymentMode === 'ONLINE' ? 'پرداخت آنلاین' : 'ثبت رسید پرداخت'} را از بخش
+                  «پرداخت‌ها» در پنل خود انجام دهید.
                 </div>
               </div>
             ) : (
               <div className="mt-6 space-y-5 text-right">
                 <div className="rounded-2xl border border-primary/20 bg-primary-soft/40 p-4 text-sm leading-7">
-                  قرارداد پذیرفته شد. {paymentMode === 'ONLINE' ? 'پرداخت آنلاین' : 'ثبت رسید پرداخت'} از بخش «پرداخت‌ها» انجام می‌شود.
+                  قرارداد پذیرفته شد.{' '}
+                  {paymentMode === 'ONLINE' ? 'پرداخت آنلاین' : 'ثبت رسید پرداخت'} از بخش
+                  «پرداخت‌ها» انجام می‌شود.
                 </div>
                 <Button className="w-full" onClick={() => router.push('/student/payments')}>
                   رفتن به بخش پرداخت‌ها

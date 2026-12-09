@@ -2,9 +2,10 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { ArrowLeft, Check, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
 
 import { Alert } from '@/components/feedback/alert';
 import { Field } from '@/components/forms/field';
@@ -18,7 +19,7 @@ import {
 import { normalizeDigits } from '@/features/enrollment/national-id';
 import { getApiErrorFeedback } from '@/lib/api-error-feedback';
 import { requestParentOtp, verifyParentOtp } from './auth-api';
-import { setAuthSession } from './auth-session';
+import { clearAuthSession, setAuthSession } from './auth-session';
 import { setOnboardingState } from './onboarding-session';
 import { safePortalPath } from './safe-next';
 
@@ -54,28 +55,38 @@ export function StudentPortalLoginForm({
   const [error, setError] = useState<unknown>();
   const [rememberMe, setRememberMe] = useState(false);
   const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState('');
   const [otpRequested, setOtpRequested] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
   const form = useForm<ParentCredentials>({
     resolver: zodResolver(parentCredentialsSchema),
     defaultValues: { phoneNumber: '09' },
   });
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
   const submit = form.handleSubmit(async ({ phoneNumber }) => {
     setError(undefined);
+    setCodeError('');
     setBusy(true);
     try {
       const role = audience === 'driver' ? 'DRIVER' : 'PARENT';
       if (!otpRequested) {
-        await requestParentOtp(phoneNumber, role);
+        const response = await requestParentOtp(phoneNumber, role);
         setOtpRequested(true);
+        setCooldown(response.data.cooldownSeconds);
         return;
       }
       if (!/^\d{6}$/.test(code)) {
-        setError(new Error('کد تأیید باید ۶ رقم باشد.'));
+        setCodeError('کد تأیید باید ۶ رقم باشد.');
         return;
       }
       const response = await verifyParentOtp(phoneNumber, code, rememberMe, role);
       if (response.data.user === null) {
+        clearAuthSession();
         setOnboardingState({
           sessionId: response.data.onboarding.sessionId,
           phoneNumber,
@@ -103,12 +114,61 @@ export function StudentPortalLoginForm({
 
   return (
     <form className="space-y-5" onSubmit={submit} noValidate>
-      <Alert
-        tone="info"
-        title={audience === 'driver' ? 'ورود و ثبت‌نام راننده' : 'ورود و ثبت‌نام خانواده'}
-      >
-        شماره همراه خود را وارد کنید؛ کد تأیید برای ورود یا ادامهٔ ثبت‌نام پیامک می‌شود.
-      </Alert>
+      <div className="rounded-2xl border border-primary/15 bg-gradient-to-l from-primary-soft/80 to-white p-4 sm:p-5">
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-white shadow-sm">
+            {otpRequested ? (
+              <ShieldCheck className="size-5" aria-hidden />
+            ) : (
+              <Smartphone className="size-5" aria-hidden />
+            )}
+          </span>
+          <div>
+            <p className="text-base font-black text-foreground">
+              {otpRequested
+                ? 'تأیید شماره همراه'
+                : audience === 'driver'
+                  ? 'ورود راننده'
+                  : 'ورود خانواده'}
+            </p>
+            <p className="mt-0.5 text-sm leading-6 text-muted">
+              {otpRequested
+                ? 'کد ۶ رقمی ارسال‌شده را وارد کنید.'
+                : 'برای ورود یا شروع ثبت‌نام، شماره همراه خود را وارد کنید.'}
+            </p>
+          </div>
+        </div>
+        <div
+          className="mt-4 flex items-center gap-2 text-xs font-bold"
+          aria-label={otpRequested ? 'مرحله دوم از دو مرحله' : 'مرحله اول از دو مرحله'}
+        >
+          <span className="flex items-center gap-1.5 text-primary">
+            <span className="grid size-5 place-items-center rounded-full bg-primary text-white">
+              {otpRequested ? <Check className="size-3" aria-hidden /> : '۱'}
+            </span>{' '}
+            شماره همراه
+          </span>
+          <span className="h-px flex-1 bg-primary/20" aria-hidden />
+          <span
+            className={
+              otpRequested
+                ? 'flex items-center gap-1.5 text-primary'
+                : 'flex items-center gap-1.5 text-muted'
+            }
+          >
+            <span
+              className={
+                otpRequested
+                  ? 'grid size-5 place-items-center rounded-full bg-primary text-white'
+                  : 'grid size-5 place-items-center rounded-full border border-border bg-white'
+              }
+            >
+              ۲
+            </span>{' '}
+            کد تأیید
+          </span>
+        </div>
+      </div>
       <FormError error={error} />
       <Field
         label={audience === 'driver' ? 'شماره همراه راننده' : 'شماره همراه سرپرست'}
@@ -134,18 +194,19 @@ export function StudentPortalLoginForm({
         />
       </Field>
       {otpRequested && (
-        <Field label="کد پیامک‌شده" htmlFor="auth-otp" required>
+        <Field label="کد پیامک‌شده" htmlFor="auth-otp" required error={codeError || undefined}>
           <Input
             id="auth-otp"
             dir="ltr"
             inputMode="numeric"
             autoComplete="one-time-code"
-            className="text-left tabular-nums"
+            className="text-center text-xl font-black tracking-[0.4em] tabular-nums"
             maxLength={6}
             value={code}
-            onChange={(event) =>
-              setCode(normalizeDigits(event.target.value).replace(/\D/g, '').slice(0, 6))
-            }
+            onChange={(event) => {
+              setCode(normalizeDigits(event.target.value).replace(/\D/g, '').slice(0, 6));
+              setCodeError('');
+            }}
           />
         </Field>
       )}
@@ -154,18 +215,21 @@ export function StudentPortalLoginForm({
         onChange={(event) => setRememberMe(event.target.checked)}
         label="در این دستگاه به خاطر بسپار (۷ روز)"
       />
-      <Button className="w-full rounded-xl" size="lg" type="submit" disabled={busy}>
-        {busy ? 'در حال بررسی…' : otpRequested ? 'تأیید کد و ادامه' : 'دریافت کد تأیید'}
+      <Button className="w-full rounded-xl" size="lg" type="submit" disabled={busy} loading={busy}>
+        {busy ? 'لطفاً صبر کنید…' : otpRequested ? 'تأیید کد و ادامه' : 'دریافت کد تأیید'}
+        {!busy && <ArrowLeft className="size-5" aria-hidden />}
       </Button>
       {otpRequested && (
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-4 text-sm">
           <Button
             type="button"
-            variant="secondary"
+            variant="ghost"
+            size="sm"
             disabled={busy}
             onClick={() => {
               setOtpRequested(false);
               setCode('');
+              setCodeError('');
               setError(undefined);
             }}
           >
@@ -173,16 +237,19 @@ export function StudentPortalLoginForm({
           </Button>
           <Button
             type="button"
-            variant="secondary"
-            disabled={busy}
+            variant="ghost"
+            size="sm"
+            disabled={busy || cooldown > 0}
             onClick={async () => {
               setError(undefined);
               setBusy(true);
               try {
-                await requestParentOtp(
+                const response = await requestParentOtp(
                   form.getValues('phoneNumber'),
                   audience === 'driver' ? 'DRIVER' : 'PARENT',
                 );
+                setCooldown(response.data.cooldownSeconds);
+                setCode('');
               } catch (caught) {
                 setError(caught);
               } finally {
@@ -190,7 +257,8 @@ export function StudentPortalLoginForm({
               }
             }}
           >
-            ارسال دوباره
+            <RefreshCw className="size-4" aria-hidden />
+            {cooldown > 0 ? `ارسال دوباره تا ${cooldown} ثانیه` : 'ارسال دوباره کد'}
           </Button>
         </div>
       )}
