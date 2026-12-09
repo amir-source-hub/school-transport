@@ -17,6 +17,7 @@ export function PortalLoginGateway() {
   const searchParams = useSearchParams();
   const next = searchParams.get('next');
   const [checked, setChecked] = useState(false);
+  const [codeStep, setCodeStep] = useState(false);
   const [role, setRole] = useState<UiRoleIdentifier>(
     next && next.startsWith('/manager') ? 'SCHOOL_MANAGER' : 'STUDENT_PORTAL',
   );
@@ -43,14 +44,21 @@ export function PortalLoginGateway() {
 
   return (
     <div className="space-y-6">
-      <PortalRoleSelector selected={role} onSelect={setRole} />
+      {!codeStep && <PortalRoleSelector selected={role} onSelect={setRole} />}
 
-      <EnrollmentTutorialVideo role={role} />
+      {!codeStep && <EnrollmentTutorialVideo role={role} />}
 
       <div key={role} className="mt-6">
-        {role === 'STUDENT_PORTAL' && <StudentPortalLoginForm nextPath={next ?? undefined} />}
+        {role === 'STUDENT_PORTAL' && (
+          <StudentPortalLoginForm
+            nextPath={next ?? undefined}
+            onStepChange={(step) => setCodeStep(step === 'code')}
+          />
+        )}
         {role === 'SCHOOL_MANAGER' && <ManagerPortalLoginForm nextPath={next ?? undefined} />}
-        {role === 'DRIVER_PORTAL' && <DriverComingSoonForm />}
+        {role === 'DRIVER_PORTAL' && (
+          <DriverComingSoonForm onStepChange={(step) => setCodeStep(step === 'code')} />
+        )}
       </div>
     </div>
   );

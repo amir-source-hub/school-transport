@@ -1331,7 +1331,11 @@ export class AuthService {
           ),
         );
       const code = randomInt(100000, 1000000).toString();
-      const expiresAt = addSeconds(new Date(), this.config.otpExpirySeconds);
+      const expirySeconds =
+        purpose === 'AUTH_PARENT' || purpose === 'AUTH_DRIVER'
+          ? Math.min(this.config.otpExpirySeconds, 60)
+          : this.config.otpExpirySeconds;
+      const expiresAt = addSeconds(new Date(), expirySeconds);
       const id = generateId();
       await txn.insert(otpRequests).values({
         id,

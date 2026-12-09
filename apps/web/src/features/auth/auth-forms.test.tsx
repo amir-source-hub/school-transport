@@ -36,6 +36,26 @@ beforeEach(() => {
 });
 
 describe('family OTP authentication', () => {
+  it('replaces the phone step with the code step and can return to edit the number', async () => {
+    authApi.requestParentOtp.mockResolvedValue({
+      data: { cooldownSeconds: 60, expiresAt: new Date(Date.now() + 60_000).toISOString() },
+    });
+    const user = userEvent.setup();
+    render(<LoginForm />);
+    await user.clear(screen.getByLabelText(/شماره همراه سرپرست/));
+    await user.type(screen.getByLabelText(/شماره همراه سرپرست/), '09123456789');
+    await user.click(screen.getByRole('button', { name: 'دریافت کد تأیید' }));
+    expect(await screen.findByLabelText(/کد پیامک‌شده/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/شماره همراه سرپرست/)).not.toBeInTheDocument();
+    expect(screen.getByText(/اعتبار کد:/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /اصلاح شماره/ }));
+    expect(await screen.findByLabelText(/شماره همراه سرپرست/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/کد پیامک‌شده/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'دریافت کد تأیید' }));
+    expect(await screen.findByLabelText(/کد پیامک‌شده/)).toBeInTheDocument();
+    expect(authApi.requestParentOtp).toHaveBeenCalledTimes(1);
+  });
+
   it('starts enrollment after verifying the guardian phone', async () => {
     authApi.requestParentOtp.mockResolvedValue({ data: { cooldownSeconds: 60 } });
     authApi.verifyParentOtp.mockResolvedValue({

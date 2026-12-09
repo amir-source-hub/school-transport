@@ -42,7 +42,7 @@ const envSchema = z
     ADMIN_JWT_ACCESS_TOKEN_TTL: z.coerce.number().default(3600),
     ADMIN_JWT_REFRESH_TOKEN_TTL: z.coerce.number().default(86400),
     ADMIN_JWT_REMEMBER_REFRESH_TOKEN_TTL: z.coerce.number().default(604800),
-    OTP_EXPIRY_SECONDS: z.coerce.number().default(120),
+    OTP_EXPIRY_SECONDS: z.coerce.number().int().min(1).default(60),
     OTP_MAX_ATTEMPTS: z.coerce.number().default(5),
     OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().default(60),
     ADMIN_CHALLENGE_TTL_SECONDS: z.coerce.number().default(120),
@@ -109,7 +109,10 @@ const envSchema = z
     SMS_BROADCAST_MAX_COST_RIAL: z.coerce.number().int().min(0).default(0),
     SMS_BROADCAST_TEST_NUMBERS: z.string().default(''),
     PAYMENT_GATEWAY_PROVIDER: z.enum(['none', 'zibal']).default('none'),
-    ONLINE_PAYMENT_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+    ONLINE_PAYMENT_ENABLED: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((value) => value === 'true'),
     ZIBAL_MERCHANT: z.string().optional(),
     ZIBAL_CALLBACK_BASE_URL: z.string().url().optional(),
     ARVAN_S3_ENDPOINT: z.string().trim().optional(),
@@ -153,7 +156,10 @@ const envSchema = z
       if (!env.ZIBAL_MERCHANT || env.ZIBAL_MERCHANT === 'zibal') {
         issue('ZIBAL_MERCHANT', 'A live Zibal merchant ID is required in production.');
       }
-      if (!env.ZIBAL_CALLBACK_BASE_URL || new URL(env.ZIBAL_CALLBACK_BASE_URL).protocol !== 'https:') {
+      if (
+        !env.ZIBAL_CALLBACK_BASE_URL ||
+        new URL(env.ZIBAL_CALLBACK_BASE_URL).protocol !== 'https:'
+      ) {
         issue('ZIBAL_CALLBACK_BASE_URL', 'A public HTTPS callback URL is required in production.');
       }
     }
@@ -407,9 +413,15 @@ export class ConfigService implements OnApplicationShutdown {
   get paymentGatewayProvider(): 'none' | 'zibal' {
     return this.env.PAYMENT_GATEWAY_PROVIDER;
   }
-  get onlinePaymentEnabled(): boolean { return this.env.ONLINE_PAYMENT_ENABLED; }
-  get zibalMerchant(): string | undefined { return this.env.ZIBAL_MERCHANT; }
-  get zibalCallbackBaseUrl(): string | undefined { return this.env.ZIBAL_CALLBACK_BASE_URL; }
+  get onlinePaymentEnabled(): boolean {
+    return this.env.ONLINE_PAYMENT_ENABLED;
+  }
+  get zibalMerchant(): string | undefined {
+    return this.env.ZIBAL_MERCHANT;
+  }
+  get zibalCallbackBaseUrl(): string | undefined {
+    return this.env.ZIBAL_CALLBACK_BASE_URL;
+  }
   get arvanS3Endpoint(): string | undefined {
     return this.env.ARVAN_S3_ENDPOINT;
   }

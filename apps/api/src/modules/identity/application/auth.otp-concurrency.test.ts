@@ -129,6 +129,21 @@ function createService(database: ReturnType<typeof otpDatabase>['service']) {
 }
 
 describe('OTP concurrency', () => {
+  it('expires parent and driver login codes after 60 seconds even with a longer configured TTL', async () => {
+    for (const purpose of ['AUTH_PARENT', 'AUTH_DRIVER']) {
+      const database = otpDatabase();
+      const { auth, delivery } = createService(database.service);
+      const issuedAt = Date.now();
+      await auth.sendOtp('09120000000', purpose);
+      expect(database.rows[0].expiresAt.getTime() - issuedAt).toBeLessThanOrEqual(60_500);
+      expect(database.rows[0].expiresAt.getTime() - issuedAt).toBeGreaterThan(58_000);
+      database.rows[0].expiresAt = new Date(Date.now() - 1);
+      await expect(
+        auth.verifyOtp('09120000000', purpose, delivery.send.mock.calls[0][0].code),
+      ).rejects.toMatchObject({ code: 'OTP_EXPIRED' });
+    }
+  });
+
   it('allows only one of two parallel sends and stores only a hash', async () => {
     const database = otpDatabase();
     const { auth, delivery } = createService(database.service);
