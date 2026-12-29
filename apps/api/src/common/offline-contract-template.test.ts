@@ -41,6 +41,8 @@ describe('offline contract template', () => {
     expect(result.pages[0][0]).toContain('فرم قرارداد');
     expect(result.pages[1][0]).toBe('موضوع قرارداد:');
     expect(result.pages[2][0]).toContain('تبصره 2');
+    expect(result.pages[1].join('\n')).toContain('با توجه به پرداخت کرایه ماهانه');
+    expect(result.pages[1].join('\n')).not.toContain('با توجه به قرارداد سالیانه با رانندگان، هرگونه تعطیلی');
     expect(result.pages.flat().join('\n')).not.toMatch(/\{\{\w+\}\}/);
   });
 

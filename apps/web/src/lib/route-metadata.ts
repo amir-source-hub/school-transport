@@ -90,6 +90,15 @@ export const routeDocumentPolicies: readonly RouteDocumentPolicy[] = [
     canonical: '/safety',
   },
   {
+    path: '/terms',
+    audience: 'public',
+    title: 'قوانین و مقررات',
+    description:
+      'متن قرارداد سرویس دانش‌آموزان و نسخه‌های PDF قابل دانلود برای سال تحصیلی ۱۴۰۵–۱۴۰۶.',
+    primaryHeading: 'قوانین و مقررات',
+    canonical: '/terms',
+  },
+  {
     path: '/login',
     audience: 'auth',
     title: 'ورود یا ساخت حساب',
